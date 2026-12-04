@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Session Countdown</title>
+  <style>
+    @font-face {
+      font-family: "PoppinsCustom";
+      src: url("./Poppins-Medium.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      color: #03ffff;
+      font-family: "PoppinsCustom", system-ui, -apple-system, sans-serif;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .container {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem;
+    }
+
+    .container.active {
+      display: flex;
+    }
+
+    .heading {
+      font-size: clamp(0.95rem, 2.2vw, 1.5rem);
+      font-weight: 500;
+      line-height: 1.15;
+      color: #03ffff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+      margin-bottom: 0.45rem;
+    }
+
+    .badge {
+      width: clamp(82px, 14vw, 132px);
+      height: clamp(82px, 14vw, 132px);
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.80);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.35rem;
+    }
+
+    .minutes-value {
+      font-size: clamp(1.9rem, 4.6vw, 3.3rem);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: #03ffff;
+    }
+
+    .minutes-label {
+      margin-top: 0.2rem;
+      font-size: clamp(0.68rem, 1.35vw, 0.95rem);
+      font-weight: 500;
+      line-height: 1.1;
+      color: #03ffff;
+      letter-spacing: 0.02em;
+    }
+
+    .starting-banner {
+      padding: 0.65rem 1.2rem;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.80);
+      font-size: clamp(1.2rem, 3vw, 2.2rem);
+      font-weight: 500;
+      line-height: 1.15;
+      color: #03ffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="timerBox">
+    <div class="heading" id="headingText">Starting in</div>
+    <div class="badge" id="minuteBadge">
+      <div class="minutes-value" id="minutesValue">--</div>
+      <div class="minutes-label" id="minutesLabel">minutes</div>
+    </div>
+    <div class="starting-banner" id="startingBanner" style="display: none;">Session Starting</div>
+  </div>
+
+  <script>
+    const DEFAULT_START = "09:00";
+    const COUNTDOWN_MINUTES = 30;
+    const STARTING_MINUTES = 15;
+    const POLL_INTERVAL_MS = 1000;
+
+    const timerBox = document.getElementById("timerBox");
+    const headingText = document.getElementById("headingText");
+    const minuteBadge = document.getElementById("minuteBadge");
+    const minutesValue = document.getElementById("minutesValue");
+    const minutesLabel = document.getElementById("minutesLabel");
+    const startingBanner = document.getElementById("startingBanner");
+
+    function parseHHMM(str) {
+      if (!str || !/^\d{1,2}:\d{2}$/.test(str.trim())) return null;
+      const [hStr, mStr] = str.trim().split(":");
+      const hours = Number(hStr);
+      const minutes = Number(mStr);
+      if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+      return { hours, minutes };
+    }
+
+    function getStartParam() {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("start") || DEFAULT_START;
+    }
+
+    function getActiveState(now, startTimeStr) {
+      const parsed = parseHHMM(startTimeStr) || parseHHMM(DEFAULT_START);
+      const countdownMs = COUNTDOWN_MINUTES * 60 * 1000;
+      const startingMs = STARTING_MINUTES * 60 * 1000;
+
+      for (let dayOffset = -1; dayOffset <= 1; dayOffset++) {
+        const startDate = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate() + dayOffset,
+          parsed.hours,
+          parsed.minutes,
+          0,
+          0
+        );
+
+        const startMs = startDate.getTime();
+        const windowStartMs = startMs - countdownMs;
+        const windowEndMs = startMs + startingMs;
+        const nowMs = now.getTime();
+
+        if (nowMs >= windowStartMs && nowMs < startMs) {
+          const remainingMs = startMs - nowMs;
+          const remainingMinutes = Math.max(1, Math.ceil(remainingMs / 60000));
+          return { mode: "countdown", minutesLeft: remainingMinutes };
+        }
+
+        if (nowMs >= startMs && nowMs < windowEndMs) {
+          return { mode: "starting" };
+        }
+      }
+
+      return { mode: "hidden" };
+    }
+
+    function updateDisplay() {
+      const startTimeStr = getStartParam();
+      const state = getActiveState(new Date(), startTimeStr);
+
+      if (state.mode === "countdown") {
+        timerBox.classList.add("active");
+        headingText.style.display = "block";
+        minuteBadge.style.display = "flex";
+        startingBanner.style.display = "none";
+
+        minutesValue.textContent = String(state.minutesLeft).padStart(2, "0");
+        minutesLabel.textContent = state.minutesLeft === 1 ? "minute" : "minutes";
+      } else if (state.mode === "starting") {
+        timerBox.classList.add("active");
+        headingText.style.display = "none";
+        minuteBadge.style.display = "none";
+        startingBanner.style.display = "block";
+      } else {
+        timerBox.classList.remove("active");
+        minutesValue.textContent = "--";
+      }
+    }
+
+    updateDisplay();
+    setInterval(updateDisplay, POLL_INTERVAL_MS);
+  </script>
+</body>
+</html>
